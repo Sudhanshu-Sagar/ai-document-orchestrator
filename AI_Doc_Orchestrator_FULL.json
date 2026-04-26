@@ -1,0 +1,262 @@
+{
+  "name": "AI Document Orchestrator - FULL",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-doc-orchestrator",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 300],
+      "webhookId": "ai-doc-orchestrator-full"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a professional document analyst.\n\nDocument Text:\n{{ $json.body.document_text }}\n\nUser Question:\n{{ $json.body.user_question }}\n\nExtracted Data:\n{{ JSON.stringify($json.body.extracted_data) }}\n\nBased on the document and extracted data above, provide a clear, detailed, professional analytical answer to the user question. Reference specific values from the document.",
+        "options": {
+          "systemMessage": "You are a professional document analyst. Always give clear, specific, and concise answers based on the document content provided. Never make up information."
+        }
+      },
+      "id": "node-002",
+      "name": "Document Analyzer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-4.1-mini",
+        "options": {}
+      },
+      "id": "node-003",
+      "name": "OpenRouter Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [420, 500],
+      "credentials": {
+        "openRouterApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a professional business email writer specializing in risk alert communications.\n\nDocument Analysis:\n{{ $('Document Analyzer').item.json.output }}\n\nRisk Data:\n{{ JSON.stringify($('Webhook Trigger').item.json.body.extracted_data) }}\n\nUser Question That Triggered Alert:\n{{ $('Webhook Trigger').item.json.body.user_question }}\n\nWrite a formal HIGH RISK ALERT email body:\n1. Start with: Dear Sir/Madam,\n2. State this is an urgent HIGH RISK alert\n3. List specific risk findings with actual values from the data\n4. Recommend immediate action steps\n5. End with: Regards,\nAI Document Orchestrator System\n\nDo NOT include a Subject line. Write only the email body. No markdown.",
+        "options": {
+          "systemMessage": "You are a professional business email writer for risk alert communications. Always write formal, clear, and actionable emails."
+        }
+      },
+      "id": "node-004",
+      "name": "Alert Generator",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-4.1-mini",
+        "options": {}
+      },
+      "id": "node-005",
+      "name": "Alert Generator Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [660, 500],
+      "credentials": {
+        "openRouterApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "risk-check",
+              "leftValue": "={{ $('Webhook Trigger').item.json.body.extracted_data.risk_level }}",
+              "rightValue": "High",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-006",
+      "name": "Check Risk Level",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook Trigger').item.json.body.recipient_email }}",
+        "subject": "=🚨 HIGH RISK ALERT - Document Analysis Report",
+        "emailType": "text",
+        "message": "={{ $('Alert Generator').item.json.output }}",
+        "options": {}
+      },
+      "id": "node-007",
+      "name": "Send Alert Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1140, 160]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "final_answer",
+              "value": "={{ $('Document Analyzer').item.json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "email_body",
+              "value": "={{ $('Alert Generator').item.json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "status",
+              "value": "SENT",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-008",
+      "name": "Prepare Email Sent Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1380, 160]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "final_answer",
+              "value": "={{ $('Document Analyzer').item.json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "email_body",
+              "value": "Risk level is not High. No alert email was sent.",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "status",
+              "value": "Condition Not Met",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-009",
+      "name": "Prepare No Email Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1140, 440]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "node-010",
+      "name": "Return Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1620, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [{ "node": "Document Analyzer", "type": "main", "index": 0 }]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [{ "node": "Document Analyzer", "type": "ai_languageModel", "index": 0 }]
+      ]
+    },
+    "Document Analyzer": {
+      "main": [
+        [{ "node": "Alert Generator", "type": "main", "index": 0 }]
+      ]
+    },
+    "Alert Generator Chat Model": {
+      "ai_languageModel": [
+        [{ "node": "Alert Generator", "type": "ai_languageModel", "index": 0 }]
+      ]
+    },
+    "Alert Generator": {
+      "main": [
+        [{ "node": "Check Risk Level", "type": "main", "index": 0 }]
+      ]
+    },
+    "Check Risk Level": {
+      "main": [
+        [{ "node": "Send Alert Email", "type": "main", "index": 0 }],
+        [{ "node": "Prepare No Email Response", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send Alert Email": {
+      "main": [
+        [{ "node": "Prepare Email Sent Response", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare Email Sent Response": {
+      "main": [
+        [{ "node": "Return Response", "type": "main", "index": 0 }]
+      ]
+    },
+    "Prepare No Email Response": {
+      "main": [
+        [{ "node": "Return Response", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
